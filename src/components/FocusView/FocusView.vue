@@ -26,11 +26,12 @@ function goToDetail(id: string) {
     </div>
 
     <template v-else-if="store.focusPerson">
-      <!-- Parents row -->
+
+      <!-- Parents row: bio parents + step parents -->
       <div class="focus-row focus-row--parents">
-        <div v-if="store.parents.length === 0" class="focus-row__placeholder">
+        <template v-if="store.parents.length === 0 && store.stepParents.length === 0">
           <span class="placeholder-label">No parents recorded</span>
-        </div>
+        </template>
         <PersonCard
           v-for="parent in store.parents"
           :key="parent.id"
@@ -39,19 +40,48 @@ function goToDetail(id: string) {
           :clickable="true"
           @select="focus"
         />
+        <template v-if="store.stepParents.length > 0">
+          <div v-if="store.parents.length > 0" class="row-divider" />
+          <PersonCard
+            v-for="sp in store.stepParents"
+            :key="sp.id"
+            :person="sp"
+            role="step-parent"
+            :clickable="true"
+            @select="focus"
+          />
+        </template>
       </div>
 
       <!-- Connector: parents → focus -->
       <div class="connector connector--down" />
 
-      <!-- Focus + spouse row -->
+      <!-- Siblings + Focus + Spouse row -->
       <div class="focus-row focus-row--main">
+        <!-- Siblings (left side) -->
+        <template v-if="store.siblings.length > 0">
+          <div class="siblings-group">
+            <PersonCard
+              v-for="sib in store.siblings"
+              :key="sib.id"
+              :person="sib"
+              role="sibling"
+              :clickable="true"
+              @select="focus"
+            />
+          </div>
+          <div class="connector connector--horizontal" />
+        </template>
+
+        <!-- Focus person -->
         <PersonCard
           :person="store.focusPerson"
           role="focus"
           @click="goToDetail(store.focusPerson!.id)"
           style="cursor:pointer"
         />
+
+        <!-- Spouse (right side) -->
         <template v-if="store.spouse">
           <div class="connector connector--horizontal" />
           <PersonCard
@@ -65,10 +95,13 @@ function goToDetail(id: string) {
       </div>
 
       <!-- Connector: focus → children -->
-      <div v-if="store.children.length > 0" class="connector connector--down" />
+      <div v-if="store.children.length > 0 || store.stepChildren.length > 0" class="connector connector--down" />
 
-      <!-- Children row -->
-      <div v-if="store.children.length > 0" class="focus-row focus-row--children">
+      <!-- Children row: bio children + step children -->
+      <div
+        v-if="store.children.length > 0 || store.stepChildren.length > 0"
+        class="focus-row focus-row--children"
+      >
         <PersonCard
           v-for="child in store.children"
           :key="child.id"
@@ -77,12 +110,23 @@ function goToDetail(id: string) {
           :clickable="true"
           @select="focus"
         />
+        <template v-if="store.stepChildren.length > 0">
+          <div v-if="store.children.length > 0" class="row-divider" />
+          <PersonCard
+            v-for="sc in store.stepChildren"
+            :key="sc.id"
+            :person="sc"
+            role="step-child"
+            :clickable="true"
+            @select="focus"
+          />
+        </template>
       </div>
       <div v-else class="focus-row focus-row--children">
         <span class="placeholder-label">No children recorded</span>
       </div>
 
-      <!-- Actions for focus person -->
+      <!-- Actions -->
       <div class="focus-actions">
         <button class="btn-secondary btn-sm" @click="goToDetail(store.focusPerson.id)">
           View / Edit
@@ -120,29 +164,27 @@ function goToDetail(id: string) {
   flex-wrap: wrap;
 }
 
-.focus-row--main {
-  gap: 0;
+.focus-row--main { gap: 0; }
+
+.siblings-group {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-.focus-row--children {
-  margin-top: 0;
-}
-
-.connector {
+.row-divider {
+  width: 1px;
+  height: 2.5rem;
   background: var(--border);
-}
-
-.connector--down {
-  width: 2px;
-  height: 2rem;
-  margin: 0 auto;
-}
-
-.connector--horizontal {
-  width: 2rem;
-  height: 2px;
   flex-shrink: 0;
+  margin: 0 0.5rem;
+  border-left: 1px dashed var(--border);
 }
+
+.connector { background: var(--border); }
+.connector--down { width: 2px; height: 2rem; margin: 0 auto; }
+.connector--horizontal { width: 2rem; height: 2px; flex-shrink: 0; }
 
 .placeholder-label {
   font-size: 0.78rem;
@@ -151,9 +193,7 @@ function goToDetail(id: string) {
   padding: 0.5rem;
 }
 
-.placeholder-label--inline {
-  margin-left: 1rem;
-}
+.placeholder-label--inline { margin-left: 1rem; }
 
 .focus-actions {
   display: flex;

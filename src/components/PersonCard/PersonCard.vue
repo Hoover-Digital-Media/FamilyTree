@@ -3,7 +3,7 @@ import type { Person } from '../../types'
 
 const props = defineProps<{
   person: Person
-  role?: 'focus' | 'parent' | 'child' | 'spouse'
+  role?: 'focus' | 'parent' | 'step-parent' | 'child' | 'step-child' | 'spouse' | 'sibling'
   clickable?: boolean
 }>()
 
@@ -63,9 +63,12 @@ function formatYears(p: Person): string {
   min-width: 180px;
 }
 
-.person-card--parent { border-color: #4a9eff44; }
-.person-card--child  { border-color: var(--green); opacity: 0.85; }
-.person-card--spouse { border-color: #f472b644; }
+.person-card--parent      { border-color: #4a9eff44; }
+.person-card--step-parent { border-color: #4a9eff22; border-style: dashed; }
+.person-card--child       { border-color: var(--green); opacity: 0.85; }
+.person-card--step-child  { border-color: #4ade8044; border-style: dashed; opacity: 0.85; }
+.person-card--spouse      { border-color: #f472b644; }
+.person-card--sibling     { border-color: #fb923c44; }
 
 .person-card__avatar {
   width: 2rem;

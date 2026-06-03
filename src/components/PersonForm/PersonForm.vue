@@ -27,7 +27,9 @@ function handleSubmit() {
     deathYear: deathYear.value !== '' ? Number(deathYear.value) : undefined,
     bio: bio.value.trim() || undefined,
     parentIds: props.initial?.parentIds ?? [],
+    stepParentIds: props.initial?.stepParentIds ?? [],
     spouseId: props.initial?.spouseId,
+    siblingIds: props.initial?.siblingIds ?? [],
   })
 }
 </script>
