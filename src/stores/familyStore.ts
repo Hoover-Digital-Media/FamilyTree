@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import type { Person, PersonFormData } from '../types'
+import type { Person, PersonFormData, SpouseRelationship } from '../types'
 
 export const useFamilyStore = defineStore(
   'family',
@@ -14,8 +14,6 @@ export const useFamilyStore = defineStore(
     )
 
     // ── Derived family relationships ───────────────────────────────────────
-    // All accessors use ?? [] so data persisted before these fields existed never throws
-
     const parents = computed<Person[]>(() =>
       focusPerson.value
         ? people.value.filter(p => (focusPerson.value!.parentIds ?? []).includes(p.id))
@@ -40,10 +38,26 @@ export const useFamilyStore = defineStore(
         : [],
     )
 
-    const spouse = computed<Person | undefined>(() =>
-      focusPerson.value?.spouseId
-        ? people.value.find(p => p.id === focusPerson.value!.spouseId)
+    // Current spouse: the one active relationship (no divorceDate)
+    const currentSpouseRel = computed<SpouseRelationship | undefined>(() =>
+      (focusPerson.value?.spouses ?? []).find(s => !s.divorceDate),
+    )
+
+    const currentSpouse = computed<Person | undefined>(() =>
+      currentSpouseRel.value
+        ? people.value.find(p => p.id === currentSpouseRel.value!.personId)
         : undefined,
+    )
+
+    // Former spouses: all relationships with a divorceDate
+    const formerSpouseRels = computed<SpouseRelationship[]>(() =>
+      (focusPerson.value?.spouses ?? []).filter(s => !!s.divorceDate),
+    )
+
+    const formerSpouses = computed<Array<{ person: Person; rel: SpouseRelationship }>>(() =>
+      formerSpouseRels.value
+        .map(rel => ({ person: people.value.find(p => p.id === rel.personId), rel }))
+        .filter((s): s is { person: Person; rel: SpouseRelationship } => !!s.person),
     )
 
     const siblings = computed<Person[]>(() => {
@@ -63,11 +77,12 @@ export const useFamilyStore = defineStore(
     // ── Actions ────────────────────────────────────────────────────────────
     function addPerson(data: PersonFormData): string {
       const id = crypto.randomUUID()
-      const { parentIds, stepParentIds, siblingIds, ...rest } = data
+      const { parentIds, stepParentIds, siblingIds, spouses, ...rest } = data
       people.value.push({
         ...rest,
         parentIds: parentIds ?? [],
         stepParentIds: stepParentIds ?? [],
+        spouses: spouses ?? [],
         siblingIds: siblingIds ?? [],
         id,
       })
@@ -88,7 +103,7 @@ export const useFamilyStore = defineStore(
           parentIds: (p.parentIds ?? []).filter(pid => pid !== id),
           stepParentIds: (p.stepParentIds ?? []).filter(pid => pid !== id),
           siblingIds: (p.siblingIds ?? []).filter(sid => sid !== id),
-          spouseId: p.spouseId === id ? undefined : p.spouseId,
+          spouses: (p.spouses ?? []).filter(s => s.personId !== id),
         }))
       if (focusPersonId.value === id) {
         focusPersonId.value = people.value[0]?.id ?? null
@@ -99,20 +114,72 @@ export const useFamilyStore = defineStore(
       focusPersonId.value = id
     }
 
-    // ── Spouse ─────────────────────────────────────────────────────────────
-    function setSpouse(personId: string, spouseId: string): void {
-      const existing = people.value.find(p => p.id === personId)
-      if (existing?.spouseId) updatePerson(existing.spouseId, { spouseId: undefined })
-      updatePerson(personId, { spouseId })
-      updatePerson(spouseId, { spouseId: personId })
+    // ── Spouse actions ─────────────────────────────────────────────────────
+
+    function addSpouse(personId: string, spouseId: string, marriageDate?: string): void {
+      const person = people.value.find(p => p.id === personId)
+      const spouse = people.value.find(p => p.id === spouseId)
+      if (!person || !spouse) return
+
+      const personSpouses = person.spouses ?? []
+      const spouseSpouses = spouse.spouses ?? []
+
+      // Don't add if already an active relationship between them
+      if (personSpouses.some(s => s.personId === spouseId && !s.divorceDate)) return
+
+      const rel: SpouseRelationship = { personId: spouseId, marriageDate }
+      const reverseRel: SpouseRelationship = { personId: personId, marriageDate }
+
+      updatePerson(personId, { spouses: [...personSpouses, rel] })
+      updatePerson(spouseId, { spouses: [...spouseSpouses, reverseRel] })
     }
 
-    function removeSpouse(personId: string): void {
+    function recordDivorce(personId: string, spouseId: string, divorceDate?: string): void {
+      const date = divorceDate || new Date().getFullYear().toString()
+
       const person = people.value.find(p => p.id === personId)
-      if (person?.spouseId) {
-        updatePerson(person.spouseId, { spouseId: undefined })
-        updatePerson(personId, { spouseId: undefined })
+      const spouse = people.value.find(p => p.id === spouseId)
+      if (!person || !spouse) return
+
+      updatePerson(personId, {
+        spouses: (person.spouses ?? []).map(s =>
+          s.personId === spouseId && !s.divorceDate ? { ...s, divorceDate: date } : s,
+        ),
+      })
+      updatePerson(spouseId, {
+        spouses: (spouse.spouses ?? []).map(s =>
+          s.personId === personId && !s.divorceDate ? { ...s, divorceDate: date } : s,
+        ),
+      })
+    }
+
+    function updateSpouseRelationship(
+      personId: string,
+      spouseId: string,
+      updates: Partial<Pick<SpouseRelationship, 'marriageDate' | 'divorceDate'>>,
+    ): void {
+      const person = people.value.find(p => p.id === personId)
+      const spouse = people.value.find(p => p.id === spouseId)
+      if (!person || !spouse) return
+
+      // Update on both sides — find the most recent relationship between them
+      const applyUpdate = (spouses: SpouseRelationship[], otherId: string) => {
+        const lastIdx = [...spouses].map((s, i) => ({ s, i }))
+          .filter(({ s }) => s.personId === otherId)
+          .at(-1)?.i
+        if (lastIdx === undefined) return spouses
+        return spouses.map((s, i) => i === lastIdx ? { ...s, ...updates } : s)
       }
+
+      updatePerson(personId, { spouses: applyUpdate(person.spouses ?? [], spouseId) })
+      updatePerson(spouseId, { spouses: applyUpdate(spouse.spouses ?? [], personId) })
+    }
+
+    function removeSpouseRelationship(personId: string, spouseId: string): void {
+      const person = people.value.find(p => p.id === personId)
+      const spouse = people.value.find(p => p.id === spouseId)
+      if (person) updatePerson(personId, { spouses: (person.spouses ?? []).filter(s => s.personId !== spouseId) })
+      if (spouse) updatePerson(spouseId, { spouses: (spouse.spouses ?? []).filter(s => s.personId !== personId) })
     }
 
     // ── Biological parents ─────────────────────────────────────────────────
@@ -171,14 +238,18 @@ export const useFamilyStore = defineStore(
       stepParents,
       children,
       stepChildren,
-      spouse,
+      currentSpouse,
+      currentSpouseRel,
+      formerSpouses,
       siblings,
       addPerson,
       updatePerson,
       deletePerson,
       setFocus,
-      setSpouse,
-      removeSpouse,
+      addSpouse,
+      recordDivorce,
+      updateSpouseRelationship,
+      removeSpouseRelationship,
       addParent,
       removeParent,
       addStepParent,
@@ -187,5 +258,19 @@ export const useFamilyStore = defineStore(
       removeSibling,
     }
   },
-  { persist: true },
+  {
+    persist: {
+      afterHydrate: (ctx) => {
+        ctx.store.$patch({
+          people: (ctx.store.people as any[]).map((p: any) => ({
+            parentIds: [],
+            stepParentIds: [],
+            spouses: [],
+            siblingIds: [],
+            ...p,
+          })),
+        })
+      },
+    },
+  },
 )

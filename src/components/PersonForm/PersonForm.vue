@@ -28,7 +28,7 @@ function handleSubmit() {
     bio: bio.value.trim() || undefined,
     parentIds: props.initial?.parentIds ?? [],
     stepParentIds: props.initial?.stepParentIds ?? [],
-    spouseId: props.initial?.spouseId,
+    spouses: props.initial?.spouses ?? [],
     siblingIds: props.initial?.siblingIds ?? [],
   })
 }

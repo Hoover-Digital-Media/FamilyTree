@@ -82,10 +82,10 @@ function goToDetail(id: string) {
         />
 
         <!-- Spouse (right side) -->
-        <template v-if="store.spouse">
+        <template v-if="store.currentSpouse">
           <div class="connector connector--horizontal" />
           <PersonCard
-            :person="store.spouse"
+            :person="store.currentSpouse"
             role="spouse"
             :clickable="true"
             @select="focus"
